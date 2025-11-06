@@ -2,16 +2,21 @@
 import argparse, re, math
 from datetime import datetime
 
-DUR_RE = re.compile(r"took\s+(\d+)ms")
+# Regex to extract both duration and timestamp
+DUR_RE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+)Z.*took\s+(\d+)ms")
 
-def parse_durations(path):
-    durs = []
+def parse_durations_and_times(path):
+    durations = []
+    timestamps = []
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
             m = DUR_RE.search(line)
             if m:
-                durs.append(int(m.group(1)))
-    return durs
+                ts = datetime.fromisoformat(m.group(1))
+                ms = int(m.group(2))
+                timestamps.append(ts)
+                durations.append(ms)
+    return durations, timestamps
 
 def percentile(values, p):
     """Nearest-rank percentile (p in [0,100])"""
@@ -19,9 +24,8 @@ def percentile(values, p):
         return None
     if p <= 0: return min(values)
     if p >= 100: return max(values)
-    values_sorted = sorted(values)
-    k = math.ceil(p/100.0 * len(values_sorted))
-    return values_sorted[k-1]
+    k = math.ceil(p/100.0 * len(values))
+    return values[k-1]
 
 def main():
     ap = argparse.ArgumentParser(description="Analyze Grafana-exported request logs")
@@ -31,22 +35,35 @@ def main():
     ap.add_argument("--plot", help="Optional path to save a PNG chart (e.g., out.png)")
     args = ap.parse_args()
 
-    durs = parse_durations(args.file)
-    total = len(durs)
+    durations, timestamps = parse_durations_and_times(args.file)
+    total = len(durations)
     print(f"Total requests: {total}")
     if total == 0:
         return
 
+    # --- NEW: compute rate of requests (req/s)
+    if len(timestamps) > 1:
+        start = min(timestamps)
+        end = max(timestamps)
+        elapsed_s = (end - start).total_seconds()
+        rate = total / elapsed_s if elapsed_s > 0 else 0
+        print(f"Time span: {start} → {end} ({elapsed_s:.1f}s)")
+        print(f"Overall rate: {rate:.3f} req/s")
+    else:
+        print("Insufficient timestamps to compute rate")
+
+    # --- Percentiles
+    sorted_durations = sorted(durations)
     pcts = [float(x) for x in args.pcts.split(",") if x.strip()]
     for p in pcts:
-        print(f"P{int(p)}: {percentile(durs, p)} ms")
+        print(f"P{int(p)}: {percentile(sorted_durations, p)} ms")
 
+    # --- Optional plot
     if args.plot:
         try:
             import matplotlib.pyplot as plt
-            # Simple scatter over index (not time-aware, but quick)
             plt.figure()
-            plt.plot(range(len(durs)), durs, marker='.', linestyle='none')
+            plt.plot(range(len(durations)), durations, marker='.', linestyle='none')
             plt.xlabel("Request index (in file order)")
             plt.ylabel("Execution time (ms)")
             plt.title("Request execution times")

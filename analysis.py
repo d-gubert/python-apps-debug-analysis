@@ -55,7 +55,7 @@ def main():
                     help="Comma-separated percentiles to compute, e.g. 50,90,95,99")
     ap.add_argument("--bin", default="2m",
                     help="Time bin size, e.g. 30s, 2m, 5m (default 2m)")
-    ap.add_argument("--out-csv", help="Path to write percentiles timeseries CSV")
+    ap.add_argument("--csv", help="Path to write percentiles timeseries CSV")
     ap.add_argument("--plot", help="Optional PNG path to plot percentile time series")
     args = ap.parse_args()
 
@@ -106,21 +106,25 @@ def main():
         print(",".join(str(r[h]) for h in headers))
 
     # save CSV if requested
-    if args.out_csv:
-        with open(args.out_csv, "w", newline="", encoding="utf-8") as f:
+    if args.csv:
+        with open(args.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=headers)
             w.writeheader()
             for r in rows:
                 w.writerow(r)
-        print(f"Wrote CSV: {args.out_csv}")
+        print(f"Wrote CSV: {args.csv}")
 
     # optional plot
     if args.plot:
         try:
             import matplotlib.pyplot as plt
             import matplotlib.dates as mdates
+            import matplotlib.ticker as mticker
+
             xs = [datetime.fromisoformat(r["window_start"]) for r in rows]
-            plt.figure(figsize=(12,5))
+
+            plt.figure(figsize=(15,8))
+
             for p in pcts:
                 ys = [r[f"P{int(p)}_ms"] for r in rows]
                 plt.plot(xs, ys, label=f"P{int(p)}")
@@ -129,11 +133,20 @@ def main():
             plt.gca().xaxis.set_major_formatter(mdates.DateFormatter('%H:%M'))
             plt.gcf().autofmt_xdate()  # Auto-rotate labels nicely
 
+            plt.gca().yaxis.set_major_locator(mticker.MaxNLocator(nbins=15))  # about 15 ticks
+            plt.gca().xaxis.set_major_locator(mdates.HourLocator(interval=1))
+
+            plt.axhline(10000, color='yellow', linewidth=1.2, linestyle='--', alpha=0.7, label="External timeout")
+            plt.axhline(30000, color='red', linewidth=1.2, linestyle='--', alpha=0.7, label="Apps-Engine timeout")
+
             plt.xlabel("Time (bin start)")
             plt.ylabel("Latency (ms)")
             plt.title(f"Per-bin percentiles (bin={args.bin})")
             plt.legend()
-            plt.savefig(args.plot, dpi=150)
+            plt.grid(True, which="both", linestyle="--", alpha=0.3)
+
+
+            plt.savefig(args.plot, dpi=140)
             print(f"Chart saved to {args.plot}")
         except Exception as e:
             print(f"Could not create chart: {e}")

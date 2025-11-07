@@ -2,6 +2,8 @@
 
 `analysis.py` parses Grafana-exported application logs and reports latency percentiles over time. It extracts the `took <N>ms` durations from each log line, aggregates them into user-defined time bins, and produces tabular and graphical summaries to help you spot performance regressions quickly.
 
+<img width="2100" height="1120" alt="report" src="https://github.com/user-attachments/assets/9f4a3144-2a26-4eb6-9442-166466bf828e" />
+
 ## Project Layout
 - `analysis.py` – command-line tool for parsing logs and computing latency percentiles
 - `Logs-*.txt` – example raw log export (large; truncated in repo)
